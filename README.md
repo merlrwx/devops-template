@@ -66,3 +66,7 @@ Review the diff, fix any conflicts and run `mise run check`. Your `README.md`, `
 - [Releases](https://github.com/merlrwx/devops-template/releases): what changed in each version
 
 Something unclear or broken? [Open an issue](https://github.com/merlrwx/devops-template/issues).
+
+## License
+
+[MIT](LICENSE)
