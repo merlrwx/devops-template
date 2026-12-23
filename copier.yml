@@ -2,6 +2,25 @@ _min_copier_version: "9.0.0"
 _subdirectory: template
 _answers_file: .copier-answers.yml
 _templates_suffix: .jinja
+# Seeded once, then owned by the project: updates never rewrite these.
+_skip_if_exists:
+  - README.md
+  - .gitignore
+  - .suppressions-allow
+_message_after_copy: |
+
+  {{ project_name }} is ready. Next:
+
+    cd {{ _copier_conf.dst_path }}
+    git init
+    mise trust && mise install
+  {%- if project_type != 'generic' %}
+    mise run setup
+  {%- endif %}
+    mise run check
+    git add -A && git commit -m "feat: start project"
+
+  README.md explains the rest.
 _exclude:
   - "{% if project_type == 'generic' %}src{% endif %}"
   - "{% if project_type == 'generic' %}tests{% endif %}"
@@ -13,8 +32,9 @@ _exclude:
   - "{% if not include_containers %}.dockerignore{% endif %}"
   - "{% if not include_compose %}compose.yaml{% endif %}"
   - "{% if not include_devcontainer %}.devcontainer{% endif %}"
-  - "{% if not include_github_actions %}.github/workflows/ci.yml{% endif %}"
-  - "{% if not include_kubernetes %}kubernetes/base{% endif %}"
+  - "{% if not include_github_actions %}.github{% endif %}"
+  - "{% if not include_forgejo_actions %}.forgejo{% endif %}"
+  - "{% if not include_kubernetes %}kubernetes{% endif %}"
   - "{% if not include_flux %}kubernetes/flux{% endif %}"
   - "{% if project_type != 'python-api-with-ui' %}kubernetes/base/ui.yaml{% endif %}"
 
@@ -50,17 +70,18 @@ project_name:
 
 project_type:
   type: str
-  help: Initial project type
+  help: What are you building?
   choices:
-    - python-api
-    - python-api-with-ui
-    - generic
+    "Python API (FastAPI)": python-api
+    "Python API with a Streamlit UI": python-api-with-ui
+    "Anything else (Node, Go, infrastructure, docs...)": generic
   default: python-api
 
 include_containers:
   type: bool
   help: Include container image definitions
   default: false
+  when: "{{ project_type != 'generic' }}"
   validator: >-
     {% if include_containers and project_type == 'generic' %}
     Container packaging is supported only for Python project types.
@@ -70,6 +91,7 @@ include_devcontainer:
   type: bool
   help: Include a VS Code development container
   default: false
+  when: "{{ project_type != 'generic' }}"
   validator: >-
     {% if include_devcontainer and project_type == 'generic' %}
     Dev Containers are supported only for Python project types.
@@ -79,10 +101,20 @@ include_github_actions:
   type: bool
   help: Include GitHub Actions CI
   default: false
-  when: "{{ project_type != 'generic' }}"
+
+include_forgejo_actions:
+  type: bool
+  help: Include Forgejo Actions CI that runs `mise run check`
+  default: false
+
+forgejo_runner_label:
+  type: str
+  help: Forgejo runner label (the runner needs sh, git, curl and sha256sum)
+  default: docker
+  when: "{{ include_forgejo_actions }}"
   validator: >-
-    {% if include_github_actions and project_type == 'generic' %}
-    GitHub Actions CI is supported only for Python project types.
+    {% if include_forgejo_actions and not (forgejo_runner_label | regex_search('^[A-Za-z0-9][A-Za-z0-9._-]*$')) %}
+    Use a runner label of letters, numbers, dots, underscores or hyphens.
     {% endif %}
 
 include_compose:
@@ -113,7 +145,7 @@ include_kubernetes:
   type: bool
   help: Include Kubernetes Kustomize manifests
   default: false
-  when: "{{ project_type != 'generic' }}"
+  when: "{{ project_type != 'generic' and include_containers }}"
   validator: >-
     {% if include_kubernetes and project_type == 'generic' %}
     Kubernetes manifests are supported only for Python project types.
@@ -155,6 +187,7 @@ separate_packages:
   type: bool
   help: Use separate API/UI packages in a uv workspace (existing layouts stay unchanged by default)
   default: false
+  when: "{{ project_type == 'python-api-with-ui' }}"
   validator: >-
     {% if separate_packages and project_type != 'python-api-with-ui' %}
     Separate packages require python-api-with-ui.
@@ -164,6 +197,7 @@ include_coverage:
   type: bool
   help: Enforce test coverage and produce reports
   default: false
+  when: "{{ project_type != 'generic' }}"
   validator: >-
     {% if include_coverage and project_type == 'generic' %}
     Coverage requires a Python project.
@@ -173,6 +207,7 @@ coverage_threshold:
   type: int
   help: Minimum percentage for measured application code
   default: 80
+  when: "{{ include_coverage }}"
   validator: >-
     {% if coverage_threshold < 0 or coverage_threshold > 100 %}
     Coverage threshold must be between 0 and 100.
@@ -182,6 +217,7 @@ include_pre_commit:
   type: bool
   help: Include Ruff formatting/lint hooks, the suppression guard and Conventional Commit validation
   default: "{{ project_type != 'generic' }}"
+  when: "{{ project_type != 'generic' }}"
   validator: >-
     {% if include_pre_commit and project_type == 'generic' %}
     Pre-commit tooling requires a Python project.
@@ -191,6 +227,7 @@ include_persistence:
   type: bool
   help: Include a SQLite key/value starter and persistent container storage
   default: false
+  when: "{{ project_type != 'generic' }}"
   validator: >-
     {% if include_persistence and project_type == 'generic' %}
     Persistence requires a Python project.
@@ -200,8 +237,11 @@ include_security_scanning:
   type: bool
   help: Fail CI on dependency, code, secret and selected container vulnerability findings
   default: false
+  when: "{{ project_type != 'generic' and include_github_actions }}"
   validator: >-
-    {% if include_security_scanning and not include_github_actions %}
+    {% if include_security_scanning and project_type == 'generic' %}
+    Security scanning requires a Python project.
+    {% elif include_security_scanning and not include_github_actions %}
     Security scanning requires GitHub Actions.
     {% endif %}
 
@@ -209,8 +249,11 @@ include_release_automation:
   type: bool
   help: Include Release Please component releases
   default: false
+  when: "{{ project_type != 'generic' and include_github_actions }}"
   validator: >-
-    {% if include_release_automation and not include_github_actions %}
+    {% if include_release_automation and project_type == 'generic' %}
+    Release automation requires a Python project.
+    {% elif include_release_automation and not include_github_actions %}
     Release automation requires GitHub Actions.
     {% endif %}
 
@@ -218,6 +261,7 @@ include_image_publishing:
   type: bool
   help: Publish tagged API/UI images to GHCR
   default: false
+  when: "{{ include_containers and include_github_actions }}"
   validator: >-
     {% if include_image_publishing and (not include_containers or not include_github_actions) %}
     Image publishing requires containers and GitHub Actions.
@@ -227,6 +271,7 @@ image_registry_namespace:
   type: str
   help: Lowercase GHCR owner or organisation (must match the adopting repository owner)
   default: ""
+  when: "{{ include_image_publishing }}"
   validator: >-
     {% if include_image_publishing and not (image_registry_namespace | regex_search('^[a-z0-9][a-z0-9-]*$')) %}
     Image publishing requires an explicit lowercase image registry namespace.
@@ -236,6 +281,7 @@ include_gitops_promotion:
   type: bool
   help: Generate cross-repository dev updates and production promotion PRs
   default: false
+  when: "{{ include_image_publishing and include_flux }}"
   validator: >-
     {% if include_gitops_promotion and (not include_image_publishing or not include_flux) %}
     GitOps promotion requires image publishing and Flux.
@@ -245,6 +291,7 @@ gitops_repository:
   type: str
   help: Writable GitOps repository as owner/name; review generated manifests before copying
   default: ""
+  when: "{{ include_gitops_promotion }}"
   validator: >-
     {% if include_gitops_promotion and not (gitops_repository | regex_search('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')) %}
     GitOps promotion requires an explicit owner/name repository.
@@ -256,6 +303,7 @@ include_k3d:
   type: bool
   help: Include guarded local k3d development and disposable E2E tests
   default: false
+  when: "{{ include_kubernetes }}"
   validator: >-
     {% if include_k3d and not include_kubernetes %}
     K3d requires Kubernetes.

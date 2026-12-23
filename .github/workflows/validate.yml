@@ -52,3 +52,30 @@ jobs:
           sudo install k3d-linux-amd64 /usr/local/bin/k3d
       - name: Verify generated containers and Kubernetes E2E
         run: scripts/verify-runtime
+
+  generic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: 0.12.22
+          python-version: 3.14.8
+      - name: Generate a generic project
+        run: |
+          uv run --locked copier copy --defaults --vcs-ref HEAD \
+            -d project_name=app -d project_type=generic -d include_github_actions=true \
+            . "$RUNNER_TEMP/app"
+          git -C "$RUNNER_TEMP/app" init -q
+          git -C "$RUNNER_TEMP/app" add -A
+      - name: Install Mise as the generated workflow does
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.11
+          working_directory: ${{ runner.temp }}/app
+      - name: Run the generated project's check
+        working-directory: ${{ runner.temp }}/app
+        run: mise run check

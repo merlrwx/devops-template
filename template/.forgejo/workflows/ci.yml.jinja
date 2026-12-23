@@ -1,0 +1,59 @@
+{% raw %}# Uses plain shell steps, so the runner needs no Node.js or Docker: only sh, git,
+# curl, sha256sum and access to this server and github.com.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  ci:
+    runs-on: {% endraw %}{{ forgejo_runner_label }}{% raw %}
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        env:
+          TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          set -eu
+          git init -q .
+          git remote add origin "$SERVER/$REPO.git"
+          # Passed through the environment: never on a command line or in .git/config.
+          GIT_CONFIG_COUNT=1
+          GIT_CONFIG_KEY_0=http.extraHeader
+          GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          # Some Forgejo versions name a pull request's merge ref without serving it.
+          git fetch -q origin "$REF" || git fetch -q origin "${REF%/merge}/head"
+          git checkout -q --detach "$SHA"
+      - name: Install Mise
+        env:
+          MISE_VERSION: 2026.12.11
+          SHA256_X64: 9105493d99e68a8ac45f3214cce33876b619e7d77f6686806068235f30208b12
+          SHA256_ARM64: 64f7fbc5056b588bd3cd02ec2cd4088db38e595141b12f97daf5842a354d3d5f
+        run: |
+          set -eu
+          case "$(uname -m)" in
+            x86_64) arch=x64 sha256=$SHA256_X64 ;;
+            aarch64 | arm64) arch=arm64 sha256=$SHA256_ARM64 ;;
+            *) echo "No pinned Mise build for $(uname -m)" >&2; exit 1 ;;
+          esac
+          mkdir -p "$HOME/.local/bin"
+          tmp=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$tmp/mise" \
+            "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-linux-$arch-musl"
+          echo "$sha256  $tmp/mise" | sha256sum -c -
+          chmod +x "$tmp/mise"
+          mv "$tmp/mise" "$HOME/.local/bin/mise"
+          rm -rf "$tmp"
+      - name: Check
+        run: |
+          set -eu
+          export PATH="$HOME/.local/bin:$PATH"
+          mise trust
+          mise install
+          mise run check
+{% endraw %}
