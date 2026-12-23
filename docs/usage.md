@@ -10,7 +10,7 @@ only if you select container files or Compose.
 
 ## Generate a project
 
-Use the released template version `v1.2.0`, or another reviewed release.
+Use the released template version `v1.3.0`, or another reviewed release.
 Create a YAML file with your selected answers. For example:
 
 ```sh
@@ -29,7 +29,7 @@ Then generate the project:
 
 ```sh
 uvx --from copier==9.18.2 copier copy \
-  --vcs-ref v1.2.0 \
+  --vcs-ref v1.3.0 \
   --defaults \
   --data-file /tmp/answers.yml \
   gh:merlrwx/devops-template inventory-service
@@ -62,7 +62,8 @@ Generation creates repository files only. It does not provision infrastructure,
 create cloud or Git hosting resources, deploy the project, or configure
 production secrets.
 
-GitHub Actions CI is available as an optional feature for Python project types.
+GitHub Actions CI is available as an optional feature for every project type, and
+`include_forgejo_actions` adds a Forgejo workflow that runs `mise run check`.
 Kustomize manifests are optional for Python projects and require containers. An
 optional Flux bundle requires Kubernetes plus an explicit Git repository URL; it
 assumes an existing Flux controller and reconciliation root. Neither module
@@ -80,8 +81,9 @@ mise run check
 
 `check` runs lint, formatting, tests and `scripts/check-suppressions`, which
 rejects lint, type, scanner and test suppressions unless a reviewer allows them
-in `.suppressions-allow`. For `generic`, `check` runs only the suppression guard;
-there are no language-specific test or lint tasks in the current template. Review the generated files and use the checks appropriate to the
+in `.suppressions-allow`. For `generic`, `check` starts with only the
+suppression guard; add your language's lint, type and test tasks to its `depends`
+and CI picks them up. Review the generated files and use the checks appropriate to the
 project's language. If containers are included, Docker is required to build or
 run them; Compose is available only when selected. For Kubernetes manifests,
 check the rendered resources with `kubectl kustomize kubernetes/base`. Make sure

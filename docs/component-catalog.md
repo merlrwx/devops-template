@@ -48,9 +48,7 @@ for Kubernetes deployments; Flux only for GitOps-managed Kubernetes. Flux
 depends on Kubernetes. Release automation, security scans, K3d helpers and
 production promotion remain optional and should match the project's needs.
 
-The dotfiles project's `dot_codex/skills/project-scaffold/references/selection-rules.md`
-and `dot_codex/skills/project-scaffold/SKILL.md` use these same dependency
-boundaries: inspect first, choose the smallest valid combination, and do not
+Inspect the project first, choose the smallest valid combination, and do not
 infer Kubernetes, Flux or infrastructure provisioning. This catalog describes
 observed reference components; it does not assert that each belongs in every
 generated project.
