@@ -1,8 +1,12 @@
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class CopierUpdateTests(unittest.TestCase):
@@ -101,6 +105,46 @@ class CopierUpdateTests(unittest.TestCase):
             answers = (project / ".copier-answers.yml").read_text()
             self.assertIn(f"_src_path: {template}", answers)
             self.assertIn("_commit: v2.0.0", answers)
+
+    def test_update_leaves_project_owned_files_alone(self) -> None:
+        owned = ("README.md", ".gitignore", ".suppressions-allow")
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            template = Path(temporary_directory) / "template"
+            project = Path(temporary_directory) / "project"
+            template.mkdir()
+            shutil.copy(ROOT / "copier.yml", template)
+            shutil.copytree(ROOT / "template", template / "template")
+
+            def commit(repository: Path, message: str) -> None:
+                git = ("git", "-C", str(repository))
+                identity = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
+                self.run_command(*git, "add", "-A")
+                self.run_command(*git, *identity, "commit", "-m", message)
+
+            self.run_command("git", "init", str(template))
+            commit(template, "initial template")
+            self.run_command("git", "-C", str(template), "tag", "v1.0.0")
+            self.run_command(
+                "copier", "copy", "--defaults", "--data", "project_type=generic",
+                "--vcs-ref", "v1.0.0", str(template), str(project),
+            )
+            for name in owned:
+                (project / name).write_text("owned by the project\n")
+            self.run_command("git", "init", str(project))
+            commit(project, "project")
+
+            for name in (*owned, "AGENTS.md"):
+                with (template / "template" / f"{name}.jinja").open("a") as file:
+                    file.write("\nfrom the new template\n")
+            commit(template, "update template")
+            self.run_command("git", "-C", str(template), "tag", "v2.0.0")
+            self.run_command(
+                "copier", "update", "--defaults", "--vcs-ref", "v2.0.0", cwd=project
+            )
+
+            for name in owned:
+                self.assertEqual((project / name).read_text(), "owned by the project\n")
+            self.assertIn("from the new template", (project / "AGENTS.md").read_text())
 
 
 if __name__ == "__main__":

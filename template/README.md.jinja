@@ -16,6 +16,8 @@ Use [Mise](https://mise.jdx.dev/) to install the tools and run the project's dev
 Run the API with `uv run {{ project_name }}`. It serves `/health` on port {{ api_port }}.
 {% elif project_type == 'python-api-with-ui' -%}
 Run the API with `uv run {{ project_name }}` and the UI with `uv run streamlit run {% if separate_packages %}services/ui/src/{{ project_name | replace('-', '_') }}_ui{% else %}src/{{ project_name | replace('-', '_') }}{% endif %}/ui.py --server.address 0.0.0.0 --server.port {{ ui_port }}`.
+{% else -%}
+Run `mise run check` before finishing work. It is the single gate{% if include_github_actions or include_forgejo_actions %}, and CI runs the same command{% endif %}. It starts with `scripts/check-suppressions`, which rejects lint, type, scanner and test suppressions unless a reviewer allows them in `.suppressions-allow`. Add your language's tools and its lint, type and test tasks to `mise.toml`.
 {% endif %}
 
 {% if include_containers %}
@@ -76,4 +78,4 @@ Install Docker, kubectl and k3d 5.9.0. Use `mise run k8s-setup-local`, `k8s-sync
 {% endif %}
 
 {% endif %}
-Full module documentation: https://github.com/merlrwx/devops-template/blob/v1.2.0/docs/features.md
+Full module documentation: https://github.com/merlrwx/devops-template/blob/v1.3.0/docs/features.md

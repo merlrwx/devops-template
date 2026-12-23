@@ -71,6 +71,11 @@ class CopierTemplateTests(unittest.TestCase):
         self.assertFalse((target / "src").exists())
         self.assertFalse((target / "tests/test_app.py").exists())
         self.assertIn("language-neutral", (target / "README.md").read_text())
+        self.assertEqual(
+            sorted(path.name for path in target.iterdir() if path.is_dir()), ["scripts"]
+        )
+        self.assertEqual((target / ".gitignore").read_text(), ".env\n")
+        self.assertNotIn(".py", (target / ".suppressions-allow").read_text())
 
     def test_defaults_render_a_python_api_with_default_name(self) -> None:
         target = self.render(project_name=None)
