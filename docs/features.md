@@ -1,6 +1,6 @@
 # Feature selection and delivery
 
-Pin new projects to `v1.2.0`. Every `include_*` feature remains opt-in except `include_pre_commit`, which defaults to on for Python project types so Ruff, the suppression guard and Conventional Commit validation run before each commit; generation with defaults creates a small API. A DevContainer is generated only with `include_devcontainer: true`. The template repository's own `.devcontainer` is independent of that switch.
+Pin new projects to `v1.3.0`. Every `include_*` feature remains opt-in except `include_pre_commit`, which defaults to on for Python project types so Ruff, the suppression guard and Conventional Commit validation run before each commit; generation with defaults creates a small API. A DevContainer is generated only with `include_devcontainer: true`. The template repository's own `.devcontainer` is independent of that switch.
 
 ## Inputs and dependencies
 
@@ -10,14 +10,16 @@ Pin new projects to `v1.2.0`. Every `include_*` feature remains opt-in except `i
 | `separate_packages` | false | API/UI uv workspace under `services/api` and `services/ui`; requires API-with-UI |
 | `include_coverage` | false | pytest-cov, XML/HTML/terminal reports and a failure threshold |
 | `coverage_threshold` | 80 | Measured percentage, validated from 0 to 100 |
-| `include_pre_commit` | false | Ruff lint/format and Commitizen commit-msg hooks |
+| `include_pre_commit` | true for Python | Ruff lint/format and Commitizen commit-msg hooks |
 | `include_persistence` | false | SQLite key/value starter, Compose data volume and Kubernetes PVC when selected |
 | `include_containers` | false | Non-root API/UI images, pinned uv and Python, lockfile consumption |
 | `include_compose` | false | Local services; requires containers |
 | `include_devcontainer` | false | Mise/Python setup, forwarded application ports; Docker-in-Docker when containers are selected |
-| `include_github_actions` | false | Lint, formatting, tests and selected container builds |
-| `include_security_scanning` | false | Requires GitHub Actions; pip-audit, Bandit, Gitleaks and selected image scans |
-| `include_release_automation` | false | Requires GitHub Actions; Release Please per-package versions/changelogs |
+| `include_github_actions` | false | Python: lint, formatting, tests and selected container builds. `generic`: installs Mise and runs `mise run check` |
+| `include_forgejo_actions` | false | Any project type; Forgejo workflow that installs pinned Mise and runs `mise run check` |
+| `forgejo_runner_label` | `docker` | Runner label for the Forgejo workflow |
+| `include_security_scanning` | false | Requires a Python project and GitHub Actions; pip-audit, Bandit, Gitleaks and selected image scans |
+| `include_release_automation` | false | Requires a Python project and GitHub Actions; Release Please per-package versions/changelogs |
 | `include_image_publishing` | false | Requires containers and GitHub Actions; release-tagged GHCR images |
 | `image_registry_namespace` | empty | Explicit lowercase GitHub owner; required for publication |
 | `include_kubernetes` | false | Requires containers; bases, probes/resources, dev/prod overlays |
@@ -29,7 +31,7 @@ Pin new projects to `v1.2.0`. Every `include_*` feature remains opt-in except `i
 | `include_k3d` | false | Requires Kubernetes; local cluster tasks and E2E CI when Actions is selected |
 | `api_port`, `ui_port` | 8000, 8501 | Selected container/service/forwarded ports |
 
-Python-specific features are rejected for `generic`. Separate packaging is opt-in so an update does not silently move an existing project's source files. If changing layouts in an existing project, generate a comparison project and migrate imports, package names, application changes and lockfiles deliberately.
+Python-specific features are rejected for `generic`; GitHub and Forgejo CI are available to it. Separate packaging is opt-in so an update does not silently move an existing project's source files. If changing layouts in an existing project, generate a comparison project and migrate imports, package names, application changes and lockfiles deliberately.
 
 ## Full Python API/UI profile
 
@@ -59,9 +61,15 @@ include_gitops_promotion: true
 gitops_repository: example/my-app-gitops
 ```
 
-Generate with `copier copy --vcs-ref v1.2.0 --defaults --data-file /tmp/answers.yml gh:merlrwx/devops-template my-app`. Inspect the output, initialize Git, run `mise install --locked`, then `mise run setup` and `mise run check` (lint, formatting, tests and the suppression guard). Commit the generated `uv.lock`; neither generation nor the template's generic starter runs dependency resolution or installs hooks. CI resolves a lock only when missing so initial scaffolds work; commit it for repeatable dependencies. The DevContainer setup installs dependencies but hooks are installed explicitly via `mise run setup` after Git initialization.
+Generate with `copier copy --vcs-ref v1.3.0 --defaults --data-file /tmp/answers.yml gh:merlrwx/devops-template my-app`. Inspect the output, initialize Git, run `mise install --locked`, then `mise run setup` and `mise run check` (lint, formatting, tests and the suppression guard). Commit the generated `uv.lock`; neither generation nor the template's generic starter runs dependency resolution or installs hooks. CI resolves a lock only when missing so initial scaffolds work; commit it for repeatable dependencies. The DevContainer setup installs dependencies but hooks are installed explicitly via `mise run setup` after Git initialization.
 
 Coverage measures application packages and UI helper functions. It omits the Streamlit `ui.py` entry script and API launcher; Kubernetes E2E checks service health and API persistence, not browser interactions. Add application-specific tests as the project grows. Frontend/backend packages have separate dependency declarations and release versions, with one shared uv workspace lock.
+
+## CI for generic and Forgejo projects
+
+The `generic` GitHub workflow and every Forgejo workflow run `mise run check`, so tasks added to `check` in `mise.toml` run in CI without editing the workflow. Both run on pull requests and pushes to `main`.
+
+The Forgejo workflow uses only shell steps: the runner needs `sh`, `git` 2.31 or newer, `curl`, `sha256sum` and access to the Forgejo server and GitHub release downloads, but not Node.js or Docker. It downloads a checksum-pinned Mise binary for x64 or arm64. Tools listed in `mise.toml` need their own download hosts (for example `nodejs.org`), which a runner with restricted egress must allow. It runs only the check gate; coverage comments, security scans and image builds remain GitHub-only.
 
 ## Security policy
 
@@ -95,4 +103,4 @@ Persistence supplies a single-replica API with a Recreate strategy and 1Gi ReadW
 
 Version 1.0.0 wrote incomplete `.copier-answers.yml` metadata. Recover that version's source, revision and original selected options from your generation command/history before an update; do not assume omitted options were false. Generate into a temporary directory and selectively adopt changes when the metadata cannot be recovered reliably. Version 1.1.0 preserves all selections and the template revision.
 
-For projects with complete answers, commit current work, create an update branch, run `copier update --vcs-ref v1.2.0 --defaults`, inspect conflicts and run the selected validation. Keep user-owned code and credentials. Changing package layout is a migration, not an automatic update default.
+For projects with complete answers, commit current work, create an update branch, run `copier update --vcs-ref v1.3.0 --defaults`, inspect conflicts and run the selected validation. Keep user-owned code and credentials. From v1.3.0, updates leave an existing `README.md`, `.gitignore` and `.suppressions-allow` untouched. Changing package layout is a migration, not an automatic update default.
